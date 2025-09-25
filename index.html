@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FEDF-PS04 — Donation Platform Prototype (Improved)</title>
+  <meta name="description" content="Prototype: donate essentials, request help, and coordinate logistics during emergencies."/>
+  <style>
+    :root{
+      --bg:#eef2ff; --card:#ffffff; --accent:#0366d6; --muted:#6b7280; --success:#16a34a;
+      --danger:#dc2626; --glass: rgba(255,255,255,0.6); --shadow: 0 8px 24px rgba(14,18,33,0.08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#e7eefb);color:#0f172a;line-height:1.35}
+    .container{max-width:1100px;margin:28px auto;padding:20px}
+
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;gap:12px}
+    header h1{font-size:20px;margin:0}
+    header p{margin:0;color:var(--muted);font-size:13px}
+
+    .top-actions{display:flex;gap:10px}
+    .btn{background:var(--accent);color:white;padding:8px 12px;border-radius:10px;border:0;cursor:pointer;font-weight:600}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(3,102,214,0.12)}
+    .btn.small{padding:6px 8px;font-size:13px}
+
+    .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+    .grid{display:grid;grid-template-columns:300px 1fr;gap:16px}
+    .sidebar{position:sticky;top:20px;height:fit-content}
+    .nav{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+    .nav button{background:transparent;color:var(--muted);text-align:left;padding:10px;border-radius:8px;border:0}
+    .nav button.active{background:linear-gradient(90deg,rgba(3,102,214,0.08),rgba(3,102,214,0.03));color:var(--accent);font-weight:700}
+
+    .list{margin-top:10px;display:flex;flex-direction:column;gap:10px}
+    .item{display:flex;justify-content:space-between;align-items:center;padding:10px;border-radius:10px;border:1px solid rgba(12,20,40,0.04);background:linear-gradient(180deg,rgba(255,255,255,0.9),#fff)}
+    .meta{font-size:13px;color:var(--muted)}
+    .small{font-size:13px}
+
+    /* forms */
+    .form-row{display:flex;gap:8px;margin-top:8px}
+    input[type=text],select,textarea{padding:10px;border-radius:10px;border:1px solid rgba(12,20,40,0.06);font-size:14px}
+    textarea{min-height:80px}
+
+    .hidden{display:none}
+    .status-pill{padding:6px 8px;border-radius:999px;font-size:12px}
+    .pill-available{background:rgba(3,102,214,0.08);color:var(--accent)}
+    .pill-assigned{background:rgba(104,64,11,0.06);color:#8b5e34}
+    .pill-picked{background:rgba(99,102,241,0.08);color:#6b21a8}
+    .pill-delivered{background:rgba(16,185,129,0.08);color:var(--success)}
+    .pill-open{background:rgba(6,95,70,0.08);color:var(--success)}
+    .pill-closed{background:rgba(220,38,38,0.08);color:var(--danger)}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px;text-align:center}
+
+    /* toasts */
+    .toast{position:fixed;right:20px;bottom:20px;background:#111;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.2);opacity:0;transform:translateY(8px);transition:all .28s}
+    .toast.show{opacity:1;transform:translateY(0)}
+
+    /* responsive */
+    @media (max-width:900px){
+      .grid{grid-template-columns:1fr}
+      .sidebar{position:static}
+      header{flex-direction:column;align-items:flex-start;gap:10px}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>FEDF-PS04 — Donation Platform (Prototype)</h1>
+        <p>Donate essentials, request help, and coordinate logistics during emergencies.</p>
+      </div>
+      <div class="top-actions">
+        <button id="open-login" class="btn">Login / Sign up</button>
+        <button id="demo-flow" class="btn ghost small">Run demo flow</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <aside class="sidebar card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div>
+            <strong id="user-role">Guest</strong>
+            <div class="meta" id="user-name">Not signed in</div>
+          </div>
+          <div id="user-actions" style="display:none">
+            <button class="btn ghost small" id="logout">Logout</button>
+          </div>
+        </div>
+
+        <nav class="nav" role="navigation" aria-label="main navigation">
+          <button class="active" data-tab="home">Home</button>
+          <button data-tab="donor">Donor</button>
+          <button data-tab="recipient">Recipient</button>
+          <button data-tab="logistics">Logistics</button>
+          <button data-tab="admin">Admin</button>
+        </nav>
+
+        <div style="margin-top:12px" class="small">
+          <strong>Quick stats</strong>
+          <div class="list" style="margin-top:8px">
+            <div class="meta">Donations listed: <span id="stat-donations">0</span></div>
+            <div class="meta">Requests active: <span id="stat-requests">0</span></div>
+            <div class="meta">Deliveries completed: <span id="stat-delivered">0</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <main>
+        <section id="tab-home" class="card">
+          <h2>Welcome</h2>
+          <p class="meta">This prototype stores data locally (in your browser). Roles: <strong>donor</strong>, <strong>recipient</strong>, <strong>logistics</strong>, and <strong>admin</strong>. Try signing up and switching roles.</p>
+
+          <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+            <button id="view-donations" class="btn small">View donations</button>
+            <button id="view-requests" class="btn ghost small">View requests</button>
+            <button id="show-all" class="btn ghost small">Show all entries</button>
+          </div>
+
+          <hr style="margin:12px 0"/>
+
+          <div id="feed" class="list" aria-live="polite"></div>
+        </section>
+
+        <section id="tab-donor" class="card hidden">
+          <h2>Donor Dashboard</h2>
+          <p class="meta">List items you want to donate and track their status.</p>
+
+          <div style="margin-top:12px">
+            <label class="small">Item name</label>
+            <div class="form-row">
+              <input id="donation-item" type="text" placeholder="e.g. 10 blankets" />
+              <select id="donation-condition">
+                <option value="new">New</option>
+                <option value="good">Good (used)</option>
+                <option value="needs-cleaning">Needs cleaning/repair</option>
+              </select>
+              <button id="add-donation" class="btn small">Add</button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px">
+            <h3>Your donations</h3>
+            <div id="my-donations" class="list"></div>
+          </div>
+        </section>
+
+        <section id="tab-recipient" class="card hidden">
+          <h2>Recipient Dashboard</h2>
+          <p class="meta">Request items you need — logistics will coordinate pick-up/delivery.</p>
+
+          <div style="margin-top:12px">
+            <label class="small">Request description</label>
+            <div class="form-row">
+              <input id="request-item" type="text" placeholder="e.g. 5kg rice, baby diapers" />
+              <select id="urgency"><option value="normal">Normal</option><option value="urgent">Urgent</option></select>
+              <button id="add-request" class="btn small">Request</button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px">
+            <h3>Your requests</h3>
+            <div id="my-requests" class="list"></div>
+          </div>
+        </section>
+
+        <section id="tab-logistics" class="card hidden">
+          <h2>Logistics Coordinator</h2>
+          <p class="meta">View unmatched donations & requests, assign deliveries, and mark completed.</p>
+
+          <div style="margin-top:12px">
+            <h3>Unassigned donations</h3>
+            <div id="unassigned-donations" class="list"></div>
+
+            <h3 style="margin-top:12px">Unassigned requests</h3>
+            <div id="unassigned-requests" class="list"></div>
+
+            <h3 style="margin-top:12px">Assigned tasks (you)</h3>
+            <div id="logistics-assigned" class="list"></div>
+          </div>
+        </section>
+
+        <section id="tab-admin" class="card hidden">
+          <h2>Admin Panel</h2>
+          <p class="meta">Overview of platform activity and ability to clear test data.</p>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button id="export-data" class="btn ghost small">Export data (JSON)</button>
+            <button id="clear-data" class="btn small">Clear all data</button>
+          </div>
+          <div style="margin-top:12px">
+            <h3>All donations</h3>
+            <div id="admin-donations" class="list"></div>
+            <h3 style="margin-top:12px">All requests</h3>
+            <div id="admin-requests" class="list"></div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <footer class="meta">Prototype — stores data locally. Not for production use.</footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">Saved</div>
+
+  <script>
+    // Improved single-file prototype with clearer roles & UX.
+    const storeKey = 'fedf_ps04_data_v2';
+    const state = { users:[], donations:[], requests:[], deliveredCount:0 };
+    const el = id => document.getElementById(id);
+    const uid = () => Math.random().toString(36).slice(2,9);
+
+    // Basic utility: show toast
+    function toast(msg, ms=2000){ const t = el('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._t); t._t = setTimeout(()=>t.classList.remove('show'), ms); }
+
+    // Load or seed
+    function load(){ const raw = localStorage.getItem(storeKey); if(raw){ try{Object.assign(state, JSON.parse(raw));}catch(e){console.warn('load err',e)} } else { seed(); save(); } }
+    function seed(){ state.users = [ {id:'u_admin',name:'Admin',role:'admin'}, {id:'u_donor',name:'Donor Joe',role:'donor'}, {id:'u_rec',name:'Rita',role:'recipient'}, {id:'u_log',name:'Logi Sam',role:'logistics'} ];
+      state.donations = [{id:uid(),userId:'u_donor',item:'10 blankets',condition:'good',status:'available',assignedTo:null}];
+      state.requests = [{id:uid(),userId:'u_rec',desc:'5kg rice',urgency:'normal',status:'open',assignedTo:null}];
+      state.deliveredCount = 0;
+    }
+    function save(){ localStorage.setItem(storeKey,JSON.stringify(state)); renderAll(); }
+
+    // Auth simulation
+    let currentUser = null;
+    function signIn(name,role){ let u = state.users.find(x=>x.name===name && x.role===role); if(!u){ u = {id: 'u_'+uid(), name, role}; state.users.push(u); }
+      currentUser = u; renderAuth(); save(); toast('Signed in as '+name); }
+    function signOut(){ currentUser = null; renderAuth(); toast('Signed out'); }
+
+    // Render
+    function renderAuth(){ el('user-actions').style.display = currentUser? 'block':'none'; el('user-name').textContent = currentUser? currentUser.name : 'Not signed in'; el('user-role').textContent = currentUser? (currentUser.role.charAt(0).toUpperCase()+currentUser.role.slice(1)) : 'Guest';
+      // admin tab visible only to admin
+      document.querySelectorAll('.nav button').forEach(b=>{ const tab = b.dataset.tab; const isAdminOnly = tab==='admin'; b.style.display = isAdminOnly ? ((currentUser && currentUser.role==='admin')? 'block':'none') : 'block'; });
+      renderAll(); }
+
+    function renderAll(){ // stats
+      el('stat-donations').textContent = state.donations.length;
+      el('stat-requests').textContent = state.requests.filter(r=>r.status!=='closed').length;
+      el('stat-delivered').textContent = state.deliveredCount;
+
+      // feed: show newest first
+      const feed = el('feed'); feed.innerHTML='';
+      const combined = [...state.donations.map(d=>({type:'donation',...d})), ...state.requests.map(r=>({type:'request',...r}))];
+      combined.sort((a,b)=> (b._ts||0)-(a._ts||0));
+      combined.forEach(item=>{ const wrap = document.createElement('div'); wrap.className='item'; if(item.type==='donation'){ wrap.innerHTML = `<div><strong>${escapeHtml(item.item)}</strong><div class="meta">Condition: ${item.condition} • by ${userName(item.userId)}</div></div><div style="text-align:right"><div class="meta">${renderStatusPill(item.status)}</div></div>`; } else { wrap.innerHTML = `<div><strong>${escapeHtml(item.desc)}</strong><div class="meta">Urgency: ${item.urgency} • requested by ${userName(item.userId)}</div></div><div style="text-align:right"><div class="meta">${renderStatusPill(item.status)}</div></div>`; } feed.appendChild(wrap); });
+
+      // donor view
+      el('my-donations').innerHTML = '';
+      (currentUser?state.donations.filter(d=>d.userId===currentUser.id):[]).forEach(d=>{
+        const node=document.createElement('div'); node.className='item';
+        node.innerHTML = `<div><strong>${escapeHtml(d.item)}</strong><div class="meta">${d.condition}</div></div><div style="display:flex;gap:8px;align-items:center"><div class="meta">${renderStatusPill(d.status)}</div>${d.status!=='delivered'?`<button class="btn ghost small" onclick="markPicked('${d.id}')">Mark picked</button>`:''}</div>`;
+        el('my-donations').appendChild(node);
+      });
+
+      // recipient view
+      el('my-requests').innerHTML = '';
+      (currentUser?state.requests.filter(r=>r.userId===currentUser.id):[]).forEach(r=>{ const node=document.createElement('div'); node.className='item'; node.innerHTML = `<div><strong>${escapeHtml(r.desc)}</strong><div class="meta">${r.urgency}</div></div><div>${renderStatusPill(r.status)}</div>`; el('my-requests').appendChild(node); });
+
+      // logistics
+      el('unassigned-donations').innerHTML=''; state.donations.filter(d=>d.status==='available'&& !d.assignedTo).forEach(d=>{ const node=document.createElement('div'); node.className='item'; node.innerHTML = `<div><strong>${escapeHtml(d.item)}</strong><div class="meta">by ${userName(d.userId)}</div></div><div style="display:flex;gap:8px"><button class="btn ghost small" onclick="assignDonation('${d.id}')">Assign</button></div>`; el('unassigned-donations').appendChild(node); });
+      el('unassigned-requests').innerHTML=''; state.requests.filter(r=>r.status==='open' && !r.assignedTo).forEach(r=>{ const node=document.createElement('div'); node.className='item'; node.innerHTML = `<div><strong>${escapeHtml(r.desc)}</strong><div class="meta">by ${userName(r.userId)}</div></div><div style="display:flex;gap:8px"><button class="btn ghost small" onclick="assignRequest('${r.id}')">Assign</button></div>`; el('unassigned-requests').appendChild(node); });
+
+      // logistics assigned
+      el('logistics-assigned').innerHTML=''; if(currentUser){ const assigned = [...state.donations.filter(d=>d.assignedTo===currentUser.id), ...state.requests.filter(r=>r.assignedTo===currentUser.id)]; assigned.forEach(a=>{ const node=document.createElement('div'); node.className='item'; const title = a.item||a.desc; node.innerHTML = `<div><strong>${escapeHtml(title)}</strong><div class="meta">${a.item?('donation • '+a.condition):('request • '+a.urgency)}</div></div><div style="display:flex;gap:8px;align-items:center">${renderStatusPill(a.status)}${a.status!=='delivered'?`<button class="btn small" onclick="markDelivered('${a.id}','${a.item? 'donation':'request'}')">Mark delivered</button>`:''}</div>`; el('logistics-assigned').appendChild(node); }); }
+
+      // admin lists
+      el('admin-donations').innerHTML=''; state.donations.forEach(d=>{ const node=document.createElement('div'); node.className='item'; node.innerHTML = `<div><strong>${escapeHtml(d.item)}</strong><div class="meta">${d.condition} • by ${userName(d.userId)}</div></div><div class="meta">${renderStatusPill(d.status)}</div>`; el('admin-donations').appendChild(node); });
+      el('admin-requests').innerHTML=''; state.requests.forEach(r=>{ const node=document.createElement('div'); node.className='item'; node.innerHTML = `<div><strong>${escapeHtml(r.desc)}</strong><div class="meta">${r.urgency} • by ${userName(r.userId)}</div></div><div class="meta">${renderStatusPill(r.status)}</div>`; el('admin-requests').appendChild(node); });
+    }
+
+    function userName(id){ const u = state.users.find(x=>x.id===id); return u?u.name:'Unknown'; }
+
+    function renderStatusPill(status){ if(!status) return ''; if(status==='available') return `<span class="status-pill pill-available">available</span>`; if(status==='assigned') return `<span class="status-pill pill-assigned">assigned</span>`; if(status==='picked') return `<span class="status-pill pill-picked">picked</span>`; if(status==='delivered') return `<span class="status-pill pill-delivered">delivered</span>`; if(status==='open') return `<span class="status-pill pill-open">open</span>`; if(status==='closed') return `<span class="status-pill pill-closed">closed</span>`; return `<span class="status-pill">${status}</span>`; }
+
+    // actions & event wiring
+    document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',e=>{ document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active')); e.currentTarget.classList.add('active'); const tab = e.currentTarget.dataset.tab; document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden')); document.getElementById('tab-'+tab).classList.remove('hidden'); }));
+
+    el('open-login').addEventListener('click',()=>{ // friendly modal replacement -> simple prompts for prototype
+      const name = prompt('Enter display name (e.g. Donor Joe, Rita, Admin):'); if(!name) return;
+      let role = prompt('Enter role (donor / recipient / logistics / admin):','donor'); if(!role) role='donor'; signIn(name.trim(), role.trim());
+    });
+
+    el('demo-flow').addEventListener('click',()=>{ // quick demo to show flow
+      signIn('Demo Donor','donor'); el('donation-item').value='Care packs (5)'; el('donation-condition').value='new'; el('add-donation').click(); signOut(); signIn('Demo Recipient','recipient'); el('request-item').value='Baby diapers (pack)'; el('add-request').click(); signOut(); signIn('Logi Sam','logistics'); toast('Demo data added'); });
+
+    el('logout').addEventListener('click',()=>{ signOut(); save(); });
+
+    el('add-donation').addEventListener('click',()=>{ if(!currentUser){ alert('Sign in first as a donor.'); return; } if(currentUser.role!=='donor'){ alert('Only donor role can add donations.'); return; } const item = el('donation-item').value.trim(); if(!item){ alert('Enter an item.'); return; } const cond = el('donation-condition').value; const d = {id:uid(),userId:currentUser.id,item,condition:cond,status:'available',assignedTo:null,_ts:Date.now()}; state.donations.push(d); el('donation-item').value=''; save(); toast('Donation added'); });
+
+    el('add-request').addEventListener('click',()=>{ if(!currentUser){ alert('Sign in first as a recipient.'); return; } if(currentUser.role!=='recipient'){ alert('Only recipient role can add requests.'); return; } const desc = el('request-item').value.trim(); if(!desc){ alert('Enter request description.'); return; } const urg = el('urgency').value; const r = {id:uid(),userId:currentUser.id,desc,urgency:urg,status:'open',assignedTo:null,_ts:Date.now()}; state.requests.push(r); el('request-item').value=''; save(); toast('Request created'); });
+
+    // logistics assigns
+    window.assignDonation = function(did){ if(!currentUser || currentUser.role!=='logistics'){ alert('Sign in as logistics coordinator to assign.'); return; } const d = state.donations.find(x=>x.id===did); if(!d) return; d.assignedTo = currentUser.id; d.status='assigned'; save(); toast('Donation assigned to you'); }
+    window.assignRequest = function(rid){ if(!currentUser || currentUser.role!=='logistics'){ alert('Sign in as logistics coordinator to assign.'); return; } const r = state.requests.find(x=>x.id===rid); if(!r) return; r.assignedTo = currentUser.id; r.status='assigned'; save(); toast('Request assigned to you'); }
+
+    window.markPicked = function(did){ const d = state.donations.find(x=>x.id===did); if(!d) return; d.status='picked'; save(); toast('Marked picked'); }
+
+    window.markDelivered = function(id,type){ // type: 'donation' or 'request'
+      if(!currentUser || currentUser.role!=='logistics'){ alert('Sign in as logistics coordinator to mark delivered.'); return; }
+      if(type==='donation'){ const d = state.donations.find(x=>x.id===id); if(!d) return; d.status='delivered'; d.assignedTo = currentUser.id; state.deliveredCount = (state.deliveredCount||0)+1; }
+      else { const r = state.requests.find(x=>x.id===id); if(!r) return; r.status='closed'; r.assignedTo = currentUser.id; state.deliveredCount = (state.deliveredCount||0)+1; }
+      save(); toast('Marked delivered'); }
+
+    // admin
+    el('clear-data').addEventListener('click',()=>{ if(!confirm('Clear all local data?')) return; localStorage.removeItem(storeKey); location.reload(); });
+    el('export-data').addEventListener('click',()=>{ const a=document.createElement('a'); a.href = 'data:application/json,'+encodeURIComponent(JSON.stringify(state,null,2)); a.download='fedf_ps04_export.json'; a.click(); toast('Export started'); });
+
+    // quick shortcuts
+    el('view-donations').addEventListener('click',()=>{ document.querySelector('[data-tab="donor"]').click(); });
+    el('view-requests').addEventListener('click',()=>{ document.querySelector('[data-tab="recipient"]').click(); });
+    el('show-all').addEventListener('click',()=>{ document.querySelector('[data-tab="home"]').click(); renderAll(); });
+
+    // sanitization utility for prototype
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;" })[c]); }
+
+    // init
+    load(); renderAuth();
+
+    // expose state for debugging via console (dev-only)
+    window._FEDF = { state, save };
+  </script>
+</body>
+</html>
